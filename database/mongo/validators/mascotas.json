@@ -78,7 +78,8 @@
           "ciudad": { "bsonType": "string" },
           "localidad": { "bsonType": "string" },
           "telefono": { "bsonType": "string" },
-          "correo": { "bsonType": "string" }
+          "correo": { "bsonType": "string" },
+          "activa": { "bsonType": "bool", "description": "false si el administrador desactivó la cuenta de la fundación: la mascota se oculta del catálogo." }
         }
       },
       "ubicacion": { "$incluir": "geoPunto" },

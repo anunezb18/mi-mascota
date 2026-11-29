@@ -84,4 +84,18 @@ if (db.usuarios.countDocuments({}) > 0) {
   }
 }
 
+/* 4. Coherencia de datos desnormalizados (idempotente) ------------------------ */
+// mascotas.fundacion.activa refleja si la cuenta de la fundación está activa; el catálogo oculta las inactivas.
+// Completa el campo en bases creadas antes de que existiera y corrige cualquier desfase.
+const fundacionesInactivas = db.usuarios.distinct("fundacion_id", { rol: "fundacion", activo: false });
+const ocultas = db.mascotas.updateMany(
+  { fundacion_id: { $in: fundacionesInactivas }, "fundacion.activa": { $ne: false } },
+  { $set: { "fundacion.activa": false } },
+);
+const visibles = db.mascotas.updateMany(
+  { fundacion_id: { $nin: fundacionesInactivas }, "fundacion.activa": { $ne: true } },
+  { $set: { "fundacion.activa": true } },
+);
+print(`  [coherencia] mascotas.fundacion.activa: ${visibles.modifiedCount} visibles, ${ocultas.modifiedCount} ocultas`);
+
 print("== Base de datos lista ==\n");

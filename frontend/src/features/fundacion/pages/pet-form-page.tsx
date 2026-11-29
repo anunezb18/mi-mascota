@@ -412,7 +412,22 @@ function PetForm({ mascota, sede }: { mascota?: Mascota; sede?: [number, number]
             render={({ field }) => (
               <>
                 <React.Suspense fallback={<Skeleton className="h-72 rounded-xl" />}>
-                  <LocationPicker value={field.value} onChange={field.onChange} sede={sede} />
+                  <LocationPicker
+                    value={field.value}
+                    onChange={field.onChange}
+                    sede={sede}
+                    extra={
+                      !sede && (
+                        <p className="text-muted-foreground">
+                          Para usar la sede como atajo,{" "}
+                          <Link to={paths.cuenta} className="font-medium text-primary underline-offset-4 hover:underline">
+                            ubíquela en Mi cuenta
+                          </Link>
+                          .
+                        </p>
+                      )
+                    }
+                  />
                 </React.Suspense>
                 {errors.ubicacion && (
                   <p role="alert" className="text-xs font-medium text-destructive">

@@ -82,6 +82,9 @@ pytest -v
 - Recepción de la solicitud por WebSocket.
 - Aprobación transaccional con rechazo automático y rechazo que devuelve la mascota a disponible.
 - Actualización de la cuenta, notificaciones y desactivación de usuarios.
+- Ubicación de las cuentas nuevas a partir de la localidad, y ajuste desde «Mi cuenta».
+- Fundación desactivada: sus mascotas salen del catálogo, sus solicitudes pendientes se cierran y vuelven al reactivarla.
+- Fotos quitadas de una mascota: se borran de GridFS salvo que otra mascota las use.
 
 Los registros que crean las pruebas quedan en la base. `docker compose down -v` la reinicia con los datos de prueba originales.
 
@@ -97,4 +100,6 @@ Los registros que crean las pruebas quedan en la base. `docker compose down -v` 
 | Contraseñas | bcrypt; nunca se devuelven ni se registran |
 | Escrituras compuestas | Transacciones con `session.with_transaction`, que reintenta ante errores transitorios |
 | Tiempo real | Change stream sobre `notificaciones` → WebSocket. Se reanuda con `resume_after` tras un corte |
+| Ubicación | El registro no pide coordenadas: la localidad de Bogotá se traduce a su punto de referencia (`app/shared/bogota.py`). El adoptante lo precisa con `PUT /usuarios/me/ubicacion` y la fundación con `PUT /fundaciones/me/ubicacion` |
+| Fotos huérfanas | Al quitar una foto se borra de GridFS si ninguna mascota ni solicitud la usa. Cada 6 horas una tarea borra las subidas hace más de 24 horas que nunca se guardaron |
 | CORS | Orígenes de `CORS_ORIGINS` y cualquier puerto de `localhost` en desarrollo |

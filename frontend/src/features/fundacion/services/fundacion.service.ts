@@ -4,6 +4,7 @@ import { fundacionMock } from "@/mocks/services/fundacion.mock";
 import type {
   FiltrosMascotas,
   Fundacion,
+  GeoPoint,
   IndicadoresFundacion,
   Mascota,
   MascotaPayload,
@@ -15,6 +16,8 @@ import type {
 export interface FundacionService {
   /** Fundación asociada a la cuenta autenticada (incluye su estado de validación). */
   getMiFundacion(): Promise<Fundacion>;
+  /** Punto exacto de la sede; lo usa el atajo «Usar la sede» del formulario de mascotas. */
+  ubicarSede(ubicacion: GeoPoint): Promise<Fundacion>;
   getIndicadores(): Promise<IndicadoresFundacion>;
   /** Mascotas propias en cualquier estado, con búsqueda por nombre o raza. */
   listMascotas(filtros: FiltrosMascotas): Promise<Mascota[]>;
@@ -36,6 +39,10 @@ export interface FundacionService {
 const fundacionApi: FundacionService = {
   async getMiFundacion() {
     const { data } = await apiClient.get<Fundacion>("/fundaciones/me");
+    return data;
+  },
+  async ubicarSede(ubicacion) {
+    const { data } = await apiClient.put<Fundacion>("/fundaciones/me/ubicacion", { ubicacion });
     return data;
   },
   async getIndicadores() {

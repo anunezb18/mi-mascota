@@ -1,5 +1,16 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Building2, CalendarDays, HeartHandshake, KeyRound, LayoutDashboard, Mail, MapPin, Pencil, UserRound } from "lucide-react";
+import {
+  Building2,
+  CalendarDays,
+  HeartHandshake,
+  KeyRound,
+  LayoutDashboard,
+  LocateFixed,
+  Mail,
+  MapPin,
+  Pencil,
+  UserRound,
+} from "lucide-react";
 import * as React from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
@@ -15,18 +26,20 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EstadoValidacionBadge } from "@/components/ui/status-badge";
-import { useMiFundacion } from "@/features/fundacion/hooks";
+import { useMiFundacion, useUbicarSede } from "@/features/fundacion/hooks";
 import { LifestyleSummary } from "@/features/recomendaciones/components/lifestyle-summary";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { useGeolocation } from "@/hooks/use-geolocation";
 import { getErrorMessage } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
 import { ROL_LABEL } from "@/lib/labels";
 import { initials } from "@/lib/utils";
 import { homeForRole, paths } from "@/routes/paths";
-import type { Usuario } from "@/types";
+import type { Fundacion, UbicacionPayload, Usuario } from "@/types";
 
 import { useAuth } from "../auth-context";
-import { useActualizarCuenta, useCambiarContrasena } from "../hooks";
+import { LocalidadSelect } from "../components/localidad-select";
+import { useActualizarCuenta, useCambiarContrasena, useGuardarUbicacion } from "../hooks";
 import {
   type CambiarContrasenaValues,
   type CuentaValues,
@@ -46,7 +59,9 @@ export default function AccountPage() {
       <div className="flex flex-col gap-6">
         <ProfileSummary usuario={usuario} />
         {usuario.rol === "adoptante" && <LifestyleSection usuario={usuario} />}
+        {usuario.rol === "adoptante" && <LocationSection usuario={usuario} />}
         {usuario.rol === "fundacion" && <FoundationSection />}
+        {usuario.rol === "fundacion" && <SedeSection />}
         <PersonalDataSection usuario={usuario} />
         <PasswordSection />
       </div>
@@ -322,6 +337,150 @@ function FoundationSection() {
           )}
         </dl>
       )}
+    </SettingsCard>
+  );
+}
+
+const LocationPicker = React.lazy(() => import("@/features/fundacion/components/location-picker"));
+
+/** Adoptante: localidad o punto exacto para el criterio de cercanía de las recomendaciones. */
+function LocationSection({ usuario }: { usuario: Usuario }) {
+  const guardar = useGuardarUbicacion();
+  const geo = useGeolocation();
+  const [localidad, setLocalidad] = React.useState(usuario.localidad ?? "");
+  React.useEffect(() => setLocalidad(usuario.localidad ?? ""), [usuario.localidad]);
+
+  const ejecutar = async (payload: UbicacionPayload | null, mensaje: string) => {
+    try {
+      await guardar.mutateAsync(payload);
+      toast.success(mensaje);
+    } catch (e) {
+      toast.error("No fue posible actualizar la ubicación", { description: getErrorMessage(e) });
+    }
+  };
+  const ejecutarRef = React.useRef(ejecutar);
+  ejecutarRef.current = ejecutar;
+
+  // Cuando el navegador entrega la posición, se guarda como punto exacto
+  const { status, coords } = geo;
+  React.useEffect(() => {
+    if (status === "success" && coords) {
+      void ejecutarRef.current(
+        { ubicacion: { type: "Point", coordinates: [coords.lng, coords.lat] } },
+        "Ubicación actualizada",
+      );
+    }
+  }, [status, coords]);
+
+  const estado = !usuario.ubicacion
+    ? null
+    : usuario.localidad
+      ? `Centro de la localidad de ${usuario.localidad}`
+      : "Ubicación exacta tomada de su dispositivo";
+
+  return (
+    <SettingsCard
+      icon={MapPin}
+      title="Ubicación"
+      description="Sirve para calcular la cercanía de cada mascota en sus recomendaciones. Las fundaciones no la ven."
+    >
+      <div className="flex flex-col gap-5">
+        {estado ? (
+          <p className="flex items-center gap-2 text-sm">
+            <MapPin className="size-4 text-primary" aria-hidden="true" />
+            <span className="font-medium">{estado}</span>
+          </p>
+        ) : (
+          <Alert variant="info" title="Aún no tiene una ubicación">
+            Sin ella, la cercanía recibe un puntaje neutro en sus recomendaciones. Elija su localidad o use la ubicación de
+            su dispositivo.
+          </Alert>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+          <FormField label="Localidad de Bogotá">
+            <LocalidadSelect value={localidad} onChange={setLocalidad} disabled={guardar.isPending} />
+          </FormField>
+          <Button
+            type="button"
+            disabled={!localidad || (localidad === usuario.localidad && !!usuario.ubicacion)}
+            loading={guardar.isPending && geo.status !== "loading"}
+            onClick={() => ejecutar({ localidad }, "Localidad guardada")}
+          >
+            Guardar localidad
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" loading={geo.status === "loading"} onClick={geo.request}>
+            <LocateFixed aria-hidden="true" />
+            Usar mi ubicación actual
+          </Button>
+          {usuario.ubicacion && (
+            <Button type="button" variant="ghost" disabled={guardar.isPending} onClick={() => ejecutar(null, "Ubicación eliminada")}>
+              Quitar ubicación
+            </Button>
+          )}
+        </div>
+        {geo.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {geo.error}
+          </p>
+        )}
+      </div>
+    </SettingsCard>
+  );
+}
+
+const aPunto = (f?: Fundacion) =>
+  f?.ubicacion ? { lng: f.ubicacion.coordinates[0], lat: f.ubicacion.coordinates[1] } : null;
+
+/** Fundación: punto exacto de la sede, que usa el atajo «Usar la sede» al publicar una mascota. */
+function SedeSection() {
+  const { data: fundacion } = useMiFundacion();
+  const ubicar = useUbicarSede();
+  const [punto, setPunto] = React.useState(() => aPunto(fundacion));
+  React.useEffect(() => setPunto(aPunto(fundacion)), [fundacion]);
+  if (!fundacion) return null;
+
+  const guardado = aPunto(fundacion);
+  const cambiado = !!punto && (punto.lat !== guardado?.lat || punto.lng !== guardado?.lng);
+
+  const onGuardar = async () => {
+    if (!punto) return;
+    try {
+      await ubicar.mutateAsync({ type: "Point", coordinates: [punto.lng, punto.lat] });
+      toast.success("Sede ubicada", { description: "Ya puede usarla como atajo al publicar una mascota." });
+    } catch (e) {
+      toast.error("No fue posible guardar la ubicación", { description: getErrorMessage(e) });
+    }
+  };
+
+  return (
+    <SettingsCard
+      icon={MapPin}
+      title="Ubicación de la sede"
+      description={
+        guardado
+          ? "Ajuste el marcador a la dirección real de la sede. Se usa como atajo al publicar mascotas."
+          : "Haga clic en el mapa donde está la sede. Se usa como atajo al publicar mascotas."
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <React.Suspense fallback={<Skeleton className="h-72 rounded-xl" />}>
+          <LocationPicker value={punto} onChange={setPunto} objeto="la sede" />
+        </React.Suspense>
+        <div className="flex justify-end gap-2">
+          {cambiado && guardado && (
+            <Button type="button" variant="ghost" onClick={() => setPunto(guardado)} disabled={ubicar.isPending}>
+              Descartar
+            </Button>
+          )}
+          <Button type="button" disabled={!cambiado} loading={ubicar.isPending} onClick={onGuardar}>
+            Guardar ubicación
+          </Button>
+        </div>
+      </div>
     </SettingsCard>
   );
 }

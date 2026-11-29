@@ -265,3 +265,122 @@ def test_administracion_de_usuarios(http):
     assert http.post("/auth/login", json={"correo": temporal["usuario"]["correo"], "contrasena": "Clave12345"}).status_code == 403
     http.patch(f"/admin/usuarios/{temporal['usuario']['_id']}/estado", json={"activo": True}, headers=ha)
     assert http.get("/auth/me", headers=ht).status_code == 200
+
+
+def fundacion_aprobada(http: httpx.Client, localidad: str | None = None) -> tuple[dict, dict]:
+    """Registra una fundación nueva, la aprueba y devuelve (sesión, cabeceras)."""
+    datos = {
+        "rol": "fundacion",
+        "nombre": "Representante de Prueba",
+        "correo": unico("fundacion"),
+        "contrasena": "Clave12345",
+        "telefono": "3001234567",
+        "fundacion": {
+            "nombre": f"Fundación Prueba {uuid.uuid4().hex[:4]}",
+            "nit": nit_aleatorio(),
+            "descripcion": "Fundación creada por las pruebas de integración de MiMascota en Bogotá.",
+            "direccion": "Calle 1 # 2-3",
+            "ciudad": "Bogotá",
+            **({"localidad": localidad} if localidad else {}),
+        },
+    }
+    r = http.post("/auth/registro", json=datos)
+    assert r.status_code == 201, r.text
+    sesion = r.json()
+    hf = auth(sesion["access_token"])
+    fundacion_id = http.get("/fundaciones/me", headers=hf).json()["_id"]
+    ha = auth(login(http, "admin@mimascota.co")["access_token"])
+    r = http.patch(f"/admin/fundaciones/{fundacion_id}/validacion", json={"estado_validacion": "aprobada"}, headers=ha)
+    assert r.status_code == 200, r.text
+    return sesion, hf
+
+
+def adoptante_con_perfil(http: httpx.Client, **extra) -> tuple[dict, dict]:
+    r = http.post(
+        "/auth/registro",
+        json={"rol": "adoptante", "nombre": "Adoptante Prueba", "correo": unico("adoptante"), "contrasena": "Clave12345", **extra},
+    )
+    assert r.status_code == 201, r.text
+    sesion = r.json()
+    h = auth(sesion["access_token"])
+    assert http.put("/usuarios/me/perfil-estilo-vida", json=PERFIL, headers=h).status_code == 200
+    return sesion, h
+
+
+def test_ubicacion_de_cuentas_nuevas(http):
+    # Adoptante: la localidad del registro se convierte en una ubicación aproximada
+    r = http.post(
+        "/auth/registro",
+        json={"rol": "adoptante", "nombre": "Adoptante Lejano", "correo": unico("adoptante"), "contrasena": "Clave12345", "localidad": "Atlantis"},
+    )
+    assert r.status_code == 422
+    sesion, h = adoptante_con_perfil(http, ciudad="Bogotá", localidad="suba")
+    assert sesion["usuario"]["localidad"] == "Suba"
+    assert sesion["usuario"]["ubicacion"]["coordinates"] == [-74.0836, 4.7417]
+    # Con ubicación, la cercanía deja de ser neutra: cada recomendación trae la distancia
+    assert all("distancia_km" in rec["mascota"] for rec in http.get("/recomendaciones", headers=h).json())
+
+    # Mi cuenta: punto exacto, cambio de localidad y eliminación
+    assert http.put("/usuarios/me/ubicacion", json={}, headers=h).status_code == 422
+    assert http.put("/usuarios/me/ubicacion", json={"localidad": "Marte"}, headers=h).status_code == 422
+    punto = {"type": "Point", "coordinates": [-74.05, 4.66]}
+    u = http.put("/usuarios/me/ubicacion", json={"ubicacion": punto}, headers=h).json()
+    assert u["ubicacion"] == punto and "localidad" not in u
+    u = http.put("/usuarios/me/ubicacion", json={"localidad": "Kennedy"}, headers=h).json()
+    assert u["localidad"] == "Kennedy" and u["ubicacion"]["coordinates"] == [-74.1469, 4.628]
+    u = http.delete("/usuarios/me/ubicacion", headers=h).json()
+    assert "ubicacion" not in u and "localidad" not in u
+
+    # Fundación: la sede queda en el centro de su localidad y se puede precisar
+    _, hf = fundacion_aprobada(http, localidad="engativa")
+    mia = http.get("/fundaciones/me", headers=hf).json()
+    assert mia["localidad"] == "Engativá" and mia["ubicacion"]["coordinates"] == [-74.111, 4.707]
+    sede = {"type": "Point", "coordinates": [-74.1, 4.71]}
+    assert http.put("/fundaciones/me/ubicacion", json={"ubicacion": sede}, headers=hf).json()["ubicacion"] == sede
+    assert http.put("/fundaciones/me/ubicacion", json={"ubicacion": sede}, headers=h).status_code == 403
+
+
+def test_fundacion_desactivada_oculta_sus_mascotas(http):
+    ha = auth(login(http, "admin@mimascota.co")["access_token"])
+    sesion_f, hf = fundacion_aprobada(http)
+    tobi = http.post("/mascotas", json=mascota_payload("Tobi Prueba"), headers=hf).json()
+    assert tobi["fundacion"]["activa"] is True
+    _, h = adoptante_con_perfil(http)
+    solicitud = {"mascota_id": tobi["_id"], "mensaje": "Quiero adoptar a Tobi, tengo casa con patio y mucho tiempo."}
+    pendiente = http.post("/solicitudes", json=solicitud, headers=h).json()
+
+    # El administrador desactiva la cuenta: la mascota desaparece y la solicitud se cierra
+    cuenta_id = sesion_f["usuario"]["_id"]
+    assert http.patch(f"/admin/usuarios/{cuenta_id}/estado", json={"activo": False}, headers=ha).status_code == 200
+    assert tobi["_id"] not in {m["_id"] for m in http.get("/mascotas").json()}
+    assert tobi["_id"] not in {m["_id"] for m in http.get("/mascotas", params={"lat": 4.7417, "lng": -74.0836}).json()}
+    assert http.get(f"/mascotas/{tobi['_id']}").status_code == 404
+    assert tobi["_id"] not in {r["mascota"]["_id"] for r in http.get("/recomendaciones", headers=h).json()}
+    assert http.post("/solicitudes", json=solicitud, headers=h).status_code == 404
+    cerrada = next(s for s in http.get("/solicitudes/mias", headers=h).json() if s["_id"] == pendiente["_id"])
+    assert cerrada["estado"] == "rechazada" and "ya no está activa" in cerrada["historial_estados"][-1]["nota"]
+
+    # Al reactivarla vuelve al catálogo, disponible para nuevas solicitudes
+    assert http.patch(f"/admin/usuarios/{cuenta_id}/estado", json={"activo": True}, headers=ha).status_code == 200
+    visible = http.get(f"/mascotas/{tobi['_id']}")
+    assert visible.status_code == 200 and visible.json()["estado"] == "disponible"
+    assert http.post("/solicitudes", json=solicitud, headers=h).status_code == 201
+
+
+def test_fotos_quitadas_se_borran_de_gridfs(http):
+    _, hf = fundacion_aprobada(http)
+
+    def subir() -> str:
+        r = http.post("/mascotas/fotos", files={"archivo": ("foto.png", png_minimo(), "image/png")}, headers=hf)
+        assert r.status_code == 201, r.text
+        return r.json()["url"]
+
+    portada, quitada, compartida = subir(), subir(), subir()
+    a = http.post("/mascotas", json={**mascota_payload("Foto A"), "fotos": [portada, quitada, compartida]}, headers=hf).json()
+    http.post("/mascotas", json={**mascota_payload("Foto B"), "fotos": [compartida]}, headers=hf)
+
+    r = http.patch(f"/mascotas/{a['_id']}", json={"fotos": [portada]}, headers=hf)
+    assert r.status_code == 200 and r.json()["fotos"] == [portada]
+    assert httpx.get(quitada).status_code == 404  # nadie la usa: se borró de GridFS
+    assert httpx.get(compartida).status_code == 200  # otra mascota la sigue usando
+    assert httpx.get(portada).status_code == 200

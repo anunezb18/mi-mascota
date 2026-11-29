@@ -53,6 +53,14 @@ export const fundacionMock: FundacionService = {
     return clone(fundacionActual());
   },
 
+  async ubicarSede(ubicacion) {
+    await delay(400, 800);
+    const f = fundacionActual();
+    f.ubicacion = { type: "Point", coordinates: [...ubicacion.coordinates] };
+    persist();
+    return clone(f);
+  },
+
   async getIndicadores() {
     await delay();
     const f = fundacionActual();
@@ -85,7 +93,15 @@ export const fundacionMock: FundacionService = {
         .map((r) => ({ ...r, _id: objectId() }))
         .sort((a, b) => b.fecha.localeCompare(a.fecha)),
       fundacion_id: f._id,
-      fundacion: { _id: f._id, nombre: f.nombre, ciudad: f.ciudad, localidad: f.localidad, telefono: f.telefono, correo: f.correo },
+      fundacion: {
+        _id: f._id,
+        nombre: f.nombre,
+        ciudad: f.ciudad,
+        localidad: f.localidad,
+        telefono: f.telefono,
+        correo: f.correo,
+        activa: true,
+      },
       fecha_publicacion: ahora,
       actualizado_en: ahora,
     };

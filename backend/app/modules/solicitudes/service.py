@@ -5,6 +5,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.core.errors import error
 from app.db.mongo import MASCOTAS, SOLICITUDES, USUARIOS, cliente, col
+from app.modules.mascotas.service import DE_FUNDACION_ACTIVA
 from app.modules.notificaciones.service import notificar
 from app.shared.serializacion import a_json, ahora, oid, sin_nulos
 
@@ -16,8 +17,9 @@ RECHAZO_AUTOMATICO = "Rechazada automáticamente: se aprobó otra solicitud para
 async def crear(adoptante: dict[str, Any], datos: CrearSolicitudIn) -> dict[str, Any]:
     if not adoptante.get("perfil_estilo_vida"):
         error(422, "Complete su perfil de estilo de vida antes de enviar una solicitud.")
-    mascota = await col(MASCOTAS).find_one({"_id": oid(datos.mascota_id, "La mascota")})
+    mascota = await col(MASCOTAS).find_one({"_id": oid(datos.mascota_id, "La mascota"), **DE_FUNDACION_ACTIVA})
     if mascota is None:
+        # También cuando la cuenta de la fundación está desactivada
         error(404, "La mascota no existe o fue retirada de la plataforma.")
     if mascota["estado"] == "adoptada":
         error(409, "Esta mascota ya fue adoptada.")

@@ -1,3 +1,6 @@
+import logging
+import re
+from datetime import timedelta
 from typing import Any
 
 from bson import ObjectId
@@ -7,7 +10,7 @@ from gridfs.errors import NoFile
 from pymongo import ReturnDocument
 
 from app.core.errors import error
-from app.db.mongo import MASCOTAS, SOLICITUDES, bucket_fotos, col
+from app.db.mongo import BUCKET_FOTOS, MASCOTAS, SOLICITUDES, bucket_fotos, col
 from app.shared.serializacion import a_json, ahora, oid, sin_nulos
 from app.shared.texto import regex_flexible
 from app.shared.tipos import ETAPA_RANGO_MESES
@@ -15,7 +18,15 @@ from app.shared.tipos import ETAPA_RANGO_MESES
 from .schemas import MascotaIn, MascotaUpdate, RegistroMedicoIn, validar_atributos
 
 TIPOS_IMAGEN = {"image/jpeg", "image/png", "image/webp"}
+
+# Las mascotas de una fundación cuya cuenta desactivó el administrador no se muestran ni reciben solicitudes.
+# Se usa $ne en lugar de true para que un documento sin el campo siga siendo visible.
+DE_FUNDACION_ACTIVA: dict[str, Any] = {"fundacion.activa": {"$ne": False}}
 TAMANO_MAXIMO_FOTO = 8 * 1024 * 1024
+# URL que devuelve la subida de una foto: .../api/fotos/<ObjectId de GridFS>
+_URL_FOTO = re.compile(r"/fotos/([0-9a-f]{24})(?:[?#].*)?$")
+
+log = logging.getLogger(__name__)
 
 
 def construir_filtro(
@@ -27,8 +38,9 @@ def construir_filtro(
     estado: str | None = None,
     q: str | None = None,
     incluir_adoptadas: bool = False,
+    solo_fundaciones_activas: bool = True,
 ) -> dict[str, Any]:
-    filtro: dict[str, Any] = {}
+    filtro: dict[str, Any] = dict(DE_FUNDACION_ACTIVA) if solo_fundaciones_activas else {}
     if estado:
         filtro["estado"] = estado
     elif not incluir_adoptadas:
@@ -85,7 +97,7 @@ async def listar_catalogo(
 
 
 async def obtener(mascota_id: str) -> dict[str, Any]:
-    mascota = await col(MASCOTAS).find_one({"_id": oid(mascota_id, "La mascota")})
+    mascota = await col(MASCOTAS).find_one({"_id": oid(mascota_id, "La mascota"), **DE_FUNDACION_ACTIVA})
     if mascota is None:
         error(404, "La mascota no existe o fue retirada de la plataforma.")
     return a_json(mascota)
@@ -110,6 +122,8 @@ def resumen_fundacion(fundacion: dict[str, Any]) -> dict[str, Any]:
             "localidad": fundacion.get("localidad"),
             "telefono": fundacion.get("telefono"),
             "correo": fundacion.get("correo"),
+            # Solo una cuenta activa puede publicar; el administrador lo cambia al desactivarla
+            "activa": True,
         }
     )
 
@@ -165,6 +179,9 @@ async def actualizar(fundacion: dict[str, Any], mascota_id: str, datos: MascotaU
             {"mascota_id": mascota["_id"]},
             {"$set": {"mascota": {"nombre": mascota["nombre"], "especie": mascota["especie"], "foto": mascota["fotos"][0]}}},
         )
+    # Las fotos que se quitaron se borran de GridFS si ya nadie las usa
+    if "fotos" in cambios:
+        await eliminar_fotos_sin_uso(set(actual["fotos"]) - set(mascota["fotos"]), fundacion["_id"])
     return a_json(mascota)
 
 
@@ -204,3 +221,72 @@ async def leer_foto(foto_id: str) -> tuple[bytes, str]:
     contenido = await flujo.read()
     tipo = (flujo.metadata or {}).get("content_type", "application/octet-stream")
     return contenido, tipo
+
+
+def id_foto(url: str) -> ObjectId | None:
+    """ObjectId de GridFS de una URL de foto subida; None si es una URL externa."""
+    coincidencia = _URL_FOTO.search(url)
+    return ObjectId(coincidencia.group(1)) if coincidencia else None
+
+
+async def foto_en_uso(foto_id: ObjectId) -> bool:
+    """Una foto está en uso si alguna mascota o alguna copia en una solicitud apunta a ella."""
+    patron = {"$regex": f"/fotos/{foto_id}(?:[?#].*)?$"}
+    return bool(
+        await col(MASCOTAS).count_documents({"fotos": patron}, limit=1)
+        or await col(SOLICITUDES).count_documents({"mascota.foto": patron}, limit=1)
+    )
+
+
+async def eliminar_fotos_sin_uso(urls: set[str], fundacion_id: ObjectId) -> int:
+    """Borra de GridFS (fotos.files y fotos.chunks) las fotos quitadas que ya no usa nadie.
+
+    Solo borra fotos subidas por la misma fundación. Es un paso posterior a la
+    actualización: si falla, la limpieza periódica lo vuelve a intentar.
+    """
+    borradas = 0
+    for url in urls:
+        foto_id = id_foto(url)
+        if foto_id is None:
+            continue
+        try:
+            archivo = await col(f"{BUCKET_FOTOS}.files").find_one({"_id": foto_id}, {"metadata.fundacion_id": 1})
+            if archivo is None or (archivo.get("metadata") or {}).get("fundacion_id") != fundacion_id:
+                continue
+            if not await foto_en_uso(foto_id):
+                await bucket_fotos().delete(foto_id)
+                borradas += 1
+        except Exception:  # noqa: BLE001 - la limpieza nunca debe romper la edición
+            log.exception("No fue posible borrar la foto %s de GridFS", foto_id)
+    return borradas
+
+
+async def limpiar_fotos_huerfanas(antiguedad: timedelta = timedelta(hours=24)) -> int:
+    """Borra las fotos de GridFS que ninguna mascota ni solicitud usa.
+
+    Cubre las fotos que se subieron pero nunca se guardaron (formulario
+    abandonado). La antigüedad mínima evita borrar una foto recién subida cuyo
+    formulario todavía no se ha enviado.
+    """
+    limite = ahora() - antiguedad
+    candidatas = [f["_id"] async for f in col(f"{BUCKET_FOTOS}.files").find({"uploadDate": {"$lt": limite}}, {"_id": 1})]
+    if not candidatas:
+        return 0
+
+    en_uso: set[ObjectId] = set()
+    async for m in col(MASCOTAS).find({"fotos": {"$regex": "/fotos/"}}, {"fotos": 1}):
+        en_uso.update(i for i in map(id_foto, m["fotos"]) if i)
+    async for s in col(SOLICITUDES).find({"mascota.foto": {"$regex": "/fotos/"}}, {"mascota.foto": 1}):
+        if i := id_foto(s["mascota"]["foto"]):
+            en_uso.add(i)
+
+    borradas = 0
+    for foto_id in candidatas:
+        if foto_id in en_uso:
+            continue
+        try:
+            await bucket_fotos().delete(foto_id)
+            borradas += 1
+        except NoFile:
+            pass
+    return borradas

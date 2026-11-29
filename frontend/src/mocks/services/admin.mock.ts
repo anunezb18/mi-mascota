@@ -6,6 +6,8 @@ import { notify } from "../realtime";
 import { currentUser, publicUser } from "../session";
 import { clone, delay, fail } from "../utils";
 
+const RECHAZO_FUNDACION_INACTIVA = "Rechazada automáticamente: la fundación ya no está activa en la plataforma.";
+
 /** Normaliza para buscar sin tildes ni mayúsculas. */
 const normalizar = (texto: string) =>
   texto
@@ -98,8 +100,40 @@ export const adminMock: AdminService = {
     if (id === admin._id) fail(409, "No puede desactivar su propia cuenta.");
     const usuario = db.usuarios.find((u) => u._id === id);
     if (!usuario) fail(404, "El usuario no existe.");
+    const cambia = usuario.activo !== activo;
     usuario.activo = activo;
+
+    // Equivale a la transacción del backend: ocultar o mostrar sus mascotas y cerrar sus solicitudes pendientes
+    const avisos: { adoptante: string; mascota: string }[] = [];
+    if (cambia && usuario.rol === "fundacion" && usuario.fundacion_id) {
+      const fundacionId = usuario.fundacion_id;
+      db.mascotas.filter((m) => m.fundacion_id === fundacionId).forEach((m) => (m.fundacion.activa = activo));
+      if (!activo) {
+        const ahora = new Date().toISOString();
+        const pendientes = db.solicitudes.filter((s) => s.fundacion_id === fundacionId && s.estado === "pendiente");
+        pendientes.forEach((s) => {
+          s.estado = "rechazada";
+          s.fecha_actualizacion = ahora;
+          s.historial_estados.push({ estado: "rechazada", fecha: ahora, nota: RECHAZO_FUNDACION_INACTIVA });
+          avisos.push({ adoptante: s.adoptante_id, mascota: s.mascota.nombre });
+        });
+        if (pendientes.length) {
+          db.mascotas
+            .filter((m) => m.fundacion_id === fundacionId && m.estado === "en_proceso")
+            .forEach((m) => (m.estado = "disponible"));
+        }
+      }
+    }
     persist();
+    avisos.forEach(({ adoptante, mascota }) =>
+      notify(
+        adoptante,
+        "solicitud_rechazada",
+        "Solicitud cerrada",
+        `La fundación de ${mascota} ya no está activa en MiMascota, por lo que su solicitud se cerró.`,
+        "/adoptante/solicitudes",
+      ),
+    );
     return publicUser(usuario);
   },
 };

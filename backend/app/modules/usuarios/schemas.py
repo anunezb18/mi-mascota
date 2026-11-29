@@ -1,9 +1,9 @@
 from typing import Annotated
 
-from pydantic import Field, StringConstraints, field_validator
+from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from app.modules.auth.schemas import validar_contrasena
-from app.shared.tipos import Entrada, Especie, Tamano, TipoVivienda
+from app.shared.tipos import Entrada, Especie, GeoPunto, Tamano, TipoVivienda
 
 
 class ActualizarCuentaIn(Entrada):
@@ -35,3 +35,20 @@ class PerfilEstiloVidaIn(Entrada):
     @classmethod
     def sin_repetidos(cls, valores: list[str]) -> list[str]:
         return list(dict.fromkeys(valores))
+
+
+class UbicacionIn(Entrada):
+    """Ubicación del adoptante: una localidad de Bogotá, un punto exacto o ambos.
+
+    Con solo la localidad se usa su punto de referencia; con el punto (por ejemplo,
+    el que entrega el navegador) la distancia a cada mascota es más precisa.
+    """
+
+    localidad: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] | None = None
+    ubicacion: GeoPunto | None = None
+
+    @model_validator(mode="after")
+    def al_menos_uno(self) -> "UbicacionIn":
+        if self.localidad is None and self.ubicacion is None:
+            raise ValueError("Indique una localidad o una ubicación.")
+        return self

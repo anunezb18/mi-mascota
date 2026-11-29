@@ -5,9 +5,10 @@ from pymongo import ReturnDocument
 from app.core.errors import error
 from app.core.security import hash_contrasena, verificar_contrasena
 from app.db.mongo import SOLICITUDES, USUARIOS, col
+from app.shared.bogota import nombre_localidad, punto_localidad
 from app.shared.serializacion import a_json, ahora
 
-from .schemas import ActualizarCuentaIn, CambiarContrasenaIn, PerfilEstiloVidaIn
+from .schemas import ActualizarCuentaIn, CambiarContrasenaIn, PerfilEstiloVidaIn, UbicacionIn
 
 # Nunca se expone el hash de la contraseña
 PROYECCION_PUBLICA = {"contrasena_hash": 0}
@@ -76,5 +77,37 @@ async def guardar_perfil(usuario: dict[str, Any], datos: PerfilEstiloVidaIn) -> 
     perfil["actualizado_en"] = ahora()
     actualizado = await col(USUARIOS).find_one_and_update(
         {"_id": usuario["_id"]}, {"$set": {"perfil_estilo_vida": perfil}}, return_document=ReturnDocument.AFTER
+    )
+    return usuario_publico(actualizado)
+
+
+async def guardar_ubicacion(usuario: dict[str, Any], datos: UbicacionIn) -> dict[str, Any]:
+    cambios: dict[str, Any] = {}
+    quitar: dict[str, str] = {}
+    if datos.localidad is not None:
+        localidad = nombre_localidad(datos.localidad)
+        if localidad is None:
+            error(422, "Seleccione una localidad de Bogotá de la lista.")
+        cambios["localidad"] = localidad
+    if datos.ubicacion is not None:
+        cambios["ubicacion"] = {"type": "Point", "coordinates": list(datos.ubicacion.coordinates)}
+        if datos.localidad is None:
+            # Un punto exacto sin localidad reemplaza la localidad anterior, que ya no lo describe
+            quitar["localidad"] = ""
+    else:
+        cambios["ubicacion"] = punto_localidad(cambios["localidad"])
+
+    actualizacion: dict[str, Any] = {"$set": cambios}
+    if quitar:
+        actualizacion["$unset"] = quitar
+    actualizado = await col(USUARIOS).find_one_and_update(
+        {"_id": usuario["_id"]}, actualizacion, return_document=ReturnDocument.AFTER
+    )
+    return usuario_publico(actualizado)
+
+
+async def quitar_ubicacion(usuario: dict[str, Any]) -> dict[str, Any]:
+    actualizado = await col(USUARIOS).find_one_and_update(
+        {"_id": usuario["_id"]}, {"$unset": {"localidad": "", "ubicacion": ""}}, return_document=ReturnDocument.AFTER
     )
     return usuario_publico(actualizado)

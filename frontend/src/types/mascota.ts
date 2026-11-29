@@ -67,6 +67,8 @@ export interface FundacionResumen {
   localidad?: string;
   telefono?: string;
   correo?: string;
+  /** false si el administrador desactivó la cuenta de la fundación: la mascota se oculta del catálogo. */
+  activa?: boolean;
 }
 
 /** Colección `mascotas`. */

@@ -11,21 +11,41 @@ from app.api.router import api_router
 from app.core.config import settings
 from app.core.errors import registrar_manejadores
 from app.db.mongo import conectar, desconectar
+from app.modules.mascotas.service import limpiar_fotos_huerfanas
 from app.realtime.change_stream import escuchar_notificaciones
 from app.realtime.conexiones import gestor
 from app.realtime.router import router as realtime_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("mimascota")
+
+# Cada cuánto se buscan fotos de GridFS que ya no usa ninguna mascota
+INTERVALO_LIMPIEZA_FOTOS = 6 * 60 * 60
+
+
+async def limpieza_periodica_de_fotos() -> None:
+    while True:
+        try:
+            if borradas := await limpiar_fotos_huerfanas():
+                log.info("GridFS: %d fotos huérfanas borradas", borradas)
+        except Exception:  # noqa: BLE001 - un fallo puntual no debe detener la tarea
+            log.exception("Falló la limpieza de fotos huérfanas")
+        await asyncio.sleep(INTERVALO_LIMPIEZA_FOTOS)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await conectar()
-    tarea = asyncio.create_task(escuchar_notificaciones(gestor))
+    tareas = [
+        asyncio.create_task(escuchar_notificaciones(gestor)),
+        asyncio.create_task(limpieza_periodica_de_fotos()),
+    ]
     yield
-    tarea.cancel()
-    with suppress(asyncio.CancelledError):
-        await tarea
+    for tarea in tareas:
+        tarea.cancel()
+    for tarea in tareas:
+        with suppress(asyncio.CancelledError):
+            await tarea
     await desconectar()
 
 

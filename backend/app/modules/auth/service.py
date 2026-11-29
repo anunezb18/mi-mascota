@@ -8,6 +8,7 @@ from app.db.mongo import FUNDACIONES, USUARIOS, cliente, col
 from app.modules.fundaciones.nit import nit_valido, normalizar_nit
 from app.modules.notificaciones.service import notificar_administradores
 from app.modules.usuarios.service import usuario_publico
+from app.shared.bogota import nombre_localidad, punto_localidad
 from app.shared.serializacion import ahora, sin_nulos
 
 from .schemas import LoginIn, RegistroAdoptanteIn, RegistroFundacionIn
@@ -51,6 +52,13 @@ async def registrar(datos: RegistroAdoptanteIn | RegistroFundacionIn) -> dict[st
     )
 
     if isinstance(datos, RegistroAdoptanteIn):
+        if datos.localidad:
+            localidad = nombre_localidad(datos.localidad)
+            if localidad is None:
+                error(422, "Seleccione una localidad de Bogotá de la lista.")
+            # Ubicación aproximada: el centro de la localidad. El adoptante puede precisarla en «Mi cuenta».
+            usuario["localidad"] = localidad
+            usuario["ubicacion"] = punto_localidad(localidad)
         await col(USUARIOS).insert_one(usuario)
         return _respuesta(usuario)
 
@@ -72,7 +80,9 @@ async def registrar(datos: RegistroAdoptanteIn | RegistroFundacionIn) -> dict[st
             "descripcion": f.descripcion,
             "direccion": f.direccion,
             "ciudad": f.ciudad,
-            "localidad": f.localidad or None,
+            "localidad": nombre_localidad(f.localidad) or f.localidad or None,
+            # La sede se ubica en el centro de su localidad; la fundación puede precisarla en «Mi cuenta»
+            "ubicacion": punto_localidad(f.localidad),
             "telefono": datos.telefono,
             "correo": correo,
             "sitio_web": f.sitio_web or None,

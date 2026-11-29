@@ -4,6 +4,7 @@ import { useAuth } from "@/features/auth/auth-context";
 import { queryKeys } from "@/lib/query-keys";
 import type {
   FiltrosMascotas,
+  GeoPoint,
   Mascota,
   MascotaPayload,
   RegistroMedicoPayload,
@@ -23,6 +24,14 @@ export function useMiFundacion() {
     queryFn: fundacionService.getMiFundacion,
     enabled: useEsFundacion(),
     staleTime: 5 * 60_000,
+  });
+}
+
+export function useUbicarSede() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ubicacion: GeoPoint) => fundacionService.ubicarSede(ubicacion),
+    onSuccess: (fundacion) => queryClient.setQueryData(queryKeys.fundacion.me, fundacion),
   });
 }
 

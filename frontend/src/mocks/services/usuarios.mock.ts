@@ -1,5 +1,7 @@
 import type { UsuariosService } from "@/features/auth/services/usuarios.service";
 
+import { buscarLocalidad } from "@/lib/bogota";
+
 import { db, persist } from "../db";
 import { currentUser, publicUser } from "../session";
 import { delay, fail } from "../utils";
@@ -35,6 +37,30 @@ export const usuariosMock: UsuariosService = {
           s.adoptante.ciudad = usuario.ciudad;
         });
     }
+    persist();
+    return publicUser(usuario);
+  },
+
+  async guardarUbicacion({ localidad, ubicacion }) {
+    await delay(300, 600);
+    const usuario = currentUser(["adoptante"]);
+    if (localidad === undefined && !ubicacion) fail(422, "Indique una localidad o una ubicación.");
+    const referencia = localidad !== undefined ? buscarLocalidad(localidad) : undefined;
+    if (localidad !== undefined && !referencia) fail(422, "Seleccione una localidad de Bogotá de la lista.");
+    // Un punto exacto sin localidad reemplaza la localidad anterior
+    usuario.localidad = referencia?.nombre;
+    usuario.ubicacion = ubicacion
+      ? { type: "Point", coordinates: [...ubicacion.coordinates] }
+      : { type: "Point", coordinates: [referencia!.lng, referencia!.lat] };
+    persist();
+    return publicUser(usuario);
+  },
+
+  async quitarUbicacion() {
+    await delay(300, 600);
+    const usuario = currentUser(["adoptante"]);
+    usuario.localidad = undefined;
+    usuario.ubicacion = undefined;
     persist();
     return publicUser(usuario);
   },

@@ -6,6 +6,7 @@ import { notify } from "../realtime";
 import type { UsuarioMock } from "../seed/usuarios";
 import { currentUser } from "../session";
 import { clone, delay, fail, objectId } from "../utils";
+import { deFundacionActiva } from "./mascotas.mock";
 
 /**
  * Inserta la solicitud con sus copias resumidas, pasa la mascota a "en proceso"
@@ -57,7 +58,7 @@ export const solicitudesMock: SolicitudesService = {
     if (!adoptante.perfil_estilo_vida) {
       fail(422, "Complete su perfil de estilo de vida antes de enviar una solicitud.");
     }
-    const mascota = db.mascotas.find((m) => m._id === mascota_id);
+    const mascota = db.mascotas.find((m) => m._id === mascota_id && deFundacionActiva(m));
     if (!mascota) fail(404, "La mascota no existe o fue retirada de la plataforma.");
     if (mascota.estado === "adoptada") fail(409, "Esta mascota ya fue adoptada.");
 

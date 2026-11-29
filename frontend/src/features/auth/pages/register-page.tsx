@@ -12,17 +12,16 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { RadioCard, RadioGroup } from "@/components/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/features/auth/auth-context";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { getErrorMessage } from "@/lib/api-client";
-import { LOCALIDADES_NOMBRES } from "@/lib/bogota";
 import { cn } from "@/lib/utils";
 import { paths } from "@/routes/paths";
 
 import { AuthShell } from "../components/auth-shell";
+import { LocalidadSelect } from "../components/localidad-select";
 import {
   type RegistroAdoptanteValues,
   type RegistroFundacionValues,
@@ -124,7 +123,15 @@ function AdoptanteForm() {
   const setRedirect = useSetRedirect();
   const form = useForm<RegistroAdoptanteValues>({
     resolver: zodResolver(registroAdoptanteSchema),
-    defaultValues: { nombre: "", correo: "", telefono: "", ciudad: "Bogotá", contrasena: "", confirmacion: "" },
+    defaultValues: {
+      nombre: "",
+      correo: "",
+      telefono: "",
+      ciudad: "Bogotá",
+      localidad: "",
+      contrasena: "",
+      confirmacion: "",
+    },
   });
   const { errors, isSubmitting } = form.formState;
 
@@ -138,6 +145,7 @@ function AdoptanteForm() {
         contrasena: v.contrasena,
         telefono: v.telefono || undefined,
         ciudad: v.ciudad,
+        localidad: v.localidad || undefined,
       });
       toast.success("Cuenta creada", { description: "Ahora cuéntenos sobre su hogar para recomendarle mascotas." });
     } catch (error) {
@@ -158,9 +166,21 @@ function AdoptanteForm() {
         <FormField label="Teléfono celular" error={errors.telefono?.message} hint="Opcional. Lo verá la fundación.">
           <Input type="tel" inputMode="numeric" autoComplete="tel" placeholder="3001234567" {...form.register("telefono")} />
         </FormField>
-        <FormField label="Ciudad de residencia" error={errors.ciudad?.message} required className="sm:col-span-2">
+        <FormField label="Ciudad de residencia" error={errors.ciudad?.message} required>
           <Input autoComplete="address-level2" {...form.register("ciudad")} />
         </FormField>
+        <Controller
+          control={form.control}
+          name="localidad"
+          render={({ field }) => (
+            <FormField
+              label="Localidad"
+              hint="Opcional, si vive en Bogotá. Sirve para recomendarle mascotas cercanas."
+            >
+              <LocalidadSelect value={field.value} onChange={field.onChange} onBlur={field.onBlur} />
+            </FormField>
+          )}
+        />
         <PasswordFields form={form} errors={errors} />
       </div>
       <DataConsent control={form.control} name="acepta_datos" error={errors.acepta_datos?.message} />
@@ -252,19 +272,11 @@ function FundacionForm() {
           control={form.control}
           name="localidad"
           render={({ field }) => (
-            <FormField label="Localidad" hint="Solo para sedes en Bogotá.">
-              <Select value={field.value || undefined} onValueChange={field.onChange}>
-                <SelectTrigger onBlur={field.onBlur}>
-                  <SelectValue placeholder="Seleccione una localidad" />
-                </SelectTrigger>
-                <SelectContent>
-                  {LOCALIDADES_NOMBRES.map((l) => (
-                    <SelectItem key={l} value={l}>
-                      {l}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <FormField
+              label="Localidad"
+              hint="Solo para sedes en Bogotá. Ubica la sede en el mapa; puede precisarla después en «Mi cuenta»."
+            >
+              <LocalidadSelect value={field.value} onChange={field.onChange} onBlur={field.onBlur} />
             </FormField>
           )}
         />

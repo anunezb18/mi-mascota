@@ -34,3 +34,17 @@ export const LOCALIDADES_BOGOTA: PuntoReferencia[] = [
 ];
 
 export const LOCALIDADES_NOMBRES = LOCALIDADES_BOGOTA.map((l) => l.nombre);
+
+const sinTildes = (texto: string) =>
+  texto
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .trim()
+    .toLowerCase();
+
+/** Localidad por su nombre, sin importar tildes ni mayúsculas. La misma tabla usa el backend (app/shared/bogota.py). */
+export function buscarLocalidad(nombre?: string): PuntoReferencia | undefined {
+  if (!nombre) return undefined;
+  const clave = sinTildes(nombre);
+  return LOCALIDADES_BOGOTA.find((l) => sinTildes(l.nombre) === clave);
+}

@@ -5,7 +5,7 @@ from pymongo import ReturnDocument
 from pymongo.asynchronous.client_session import AsyncClientSession
 
 from app.core.errors import error
-from app.db.mongo import FUNDACIONES, USUARIOS, cliente, col
+from app.db.mongo import FUNDACIONES, MASCOTAS, SOLICITUDES, USUARIOS, cliente, col
 from app.modules.notificaciones.service import notificar
 from app.modules.usuarios.service import PROYECCION_PUBLICA, usuario_publico
 from app.shared.serializacion import a_json, ahora, oid
@@ -111,14 +111,74 @@ async def listar_usuarios(q: str | None, rol: str | None, activo: bool | None) -
     return [a_json(u) async for u in cursor]
 
 
+RECHAZO_FUNDACION_INACTIVA = "Rechazada automáticamente: la fundación ya no está activa en la plataforma."
+
+
+async def _sincronizar_mascotas_de_fundacion(
+    fundacion_id: ObjectId, activa: bool, session: AsyncClientSession
+) -> None:
+    """Oculta o vuelve a mostrar las mascotas de una fundación cuando cambia el estado de su cuenta.
+
+    Al desactivarla también se cierran sus solicitudes pendientes: nadie podría resolverlas.
+    """
+    await col(MASCOTAS).update_many(
+        {"fundacion_id": fundacion_id}, {"$set": {"fundacion.activa": activa}}, session=session
+    )
+    if activa:
+        return
+
+    fecha = ahora()
+    pendientes = [
+        s
+        async for s in col(SOLICITUDES).find(
+            {"fundacion_id": fundacion_id, "estado": "pendiente"},
+            {"adoptante_id": 1, "mascota.nombre": 1},
+            session=session,
+        )
+    ]
+    if not pendientes:
+        return
+    await col(SOLICITUDES).update_many(
+        {"_id": {"$in": [s["_id"] for s in pendientes]}},
+        {
+            "$set": {"estado": "rechazada", "fecha_actualizacion": fecha},
+            "$push": {"historial_estados": {"estado": "rechazada", "fecha": fecha, "nota": RECHAZO_FUNDACION_INACTIVA}},
+        },
+        session=session,
+    )
+    # Sin solicitudes pendientes, las mascotas en proceso vuelven a estar disponibles para cuando se reactive
+    await col(MASCOTAS).update_many(
+        {"fundacion_id": fundacion_id, "estado": "en_proceso"}, {"$set": {"estado": "disponible"}}, session=session
+    )
+    for s in pendientes:
+        await notificar(
+            s["adoptante_id"],
+            "solicitud_rechazada",
+            "Solicitud cerrada",
+            f"La fundación de {s['mascota']['nombre']} ya no está activa en MiMascota, por lo que su solicitud se cerró.",
+            "/adoptante/solicitudes",
+            session=session,
+        )
+
+
 async def cambiar_estado_usuario(admin: dict[str, Any], usuario_id: str, datos: CambiarEstadoUsuarioIn) -> dict[str, Any]:
     _id = oid(usuario_id, "El usuario")
     if _id == admin["_id"]:
         error(409, "No puede desactivar su propia cuenta.")
-    # Borrado lógico: solo cambia el indicador; el documento nunca se elimina
-    usuario = await col(USUARIOS).find_one_and_update(
-        {"_id": _id}, {"$set": {"activo": datos.activo}}, return_document=ReturnDocument.AFTER
-    )
-    if usuario is None:
-        error(404, "El usuario no existe.")
-    return usuario_publico(usuario)
+
+    resultado: dict[str, Any] = {}
+
+    async def transaccion(session: AsyncClientSession) -> None:
+        # Borrado lógico: solo cambia el indicador; el documento nunca se elimina
+        anterior = await col(USUARIOS).find_one_and_update(
+            {"_id": _id}, {"$set": {"activo": datos.activo}}, session=session
+        )
+        if anterior is None:
+            error(404, "El usuario no existe.")
+        if anterior["rol"] == "fundacion" and anterior["activo"] != datos.activo:
+            await _sincronizar_mascotas_de_fundacion(anterior["fundacion_id"], datos.activo, session)
+        resultado.update(anterior, activo=datos.activo)
+
+    async with cliente().start_session() as session:
+        await session.with_transaction(transaccion)
+    return usuario_publico(resultado)

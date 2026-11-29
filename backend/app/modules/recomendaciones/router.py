@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 from app.api.dependencies.auth import Adoptante
 from app.core.errors import error
 from app.db.mongo import MASCOTAS, col
+from app.modules.mascotas.service import DE_FUNDACION_ACTIVA
 from app.shared.serializacion import a_json
 
 from .compatibilidad import calcular
@@ -31,7 +32,7 @@ async def recomendaciones(usuario: Adoptante, limite: Annotated[int, Query(ge=1,
 
     origen = usuario.get("ubicacion", {}).get("coordinates")
     resultados: list[dict[str, Any]] = []
-    async for mascota in col(MASCOTAS).find({"estado": {"$ne": "adoptada"}}):
+    async for mascota in col(MASCOTAS).find({"estado": {"$ne": "adoptada"}, **DE_FUNDACION_ACTIVA}):
         if origen:
             mascota["distancia_km"] = round(distancia_km(origen, mascota["ubicacion"]["coordinates"]), 2)
         recomendacion = calcular(mascota, perfil)

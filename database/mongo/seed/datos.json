@@ -26,6 +26,7 @@
       "rol": "adoptante",
       "activo": true,
       "ciudad": "Bogotá",
+      "localidad": "Chapinero",
       "ubicacion": {
         "type": "Point",
         "coordinates": [

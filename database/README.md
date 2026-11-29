@@ -43,6 +43,7 @@ database/
    - **Colecciones**: las crea con su validador `$jsonSchema` (`validationLevel: strict`, `validationAction: error`). Si ya existen, actualiza el validador con `collMod`.
    - **Índices**: los crea con `createIndex`, que no duplica los que ya existen.
    - **Datos**: carga los datos de prueba **solo si la colección `usuarios` está vacía**.
+   - **Coherencia**: completa `mascotas.fundacion.activa` según el estado de la cuenta de cada fundación. Así una base creada antes de ese campo queda al día sin borrarla.
 
 | Situación | Resultado |
 |---|---|
@@ -53,6 +54,10 @@ database/
 El backend (`depends_on: service_completed_successfully`) solo arranca cuando `mongo-setup` termina sin errores. Si un documento de prueba no cumple su validador, el arranque se detiene y el error queda en `docker compose logs mongo-setup`.
 
 ## Modelo de documentos
+
+![Modelo documental](../docs/diagramas/modelo-documental.png)
+
+Versión resumida en Mermaid:
 
 ```mermaid
 erDiagram
@@ -70,6 +75,7 @@ erDiagram
         string rol "adoptante | fundacion | administrador"
         bool activo "borrado lógico"
         object perfil_estilo_vida "embebido (adoptante)"
+        string localidad "punto de referencia de la ubicación"
         GeoJSON ubicacion
         ObjectId fundacion_id "solo fundación"
     }
@@ -88,7 +94,7 @@ erDiagram
         array historial_medico "embebido"
         array temperamento "multikey"
         string estado "disponible | en_proceso | adoptada"
-        object fundacion "referencia extendida"
+        object fundacion "referencia extendida, con activa"
         GeoJSON ubicacion "2dsphere"
     }
     SOLICITUDES {
@@ -116,12 +122,13 @@ Cuentas de los tres roles. El rol decide qué campos son válidos (ver `oneOf` e
 
 | Rol | Campos propios |
 |---|---|
-| `adoptante` | `perfil_estilo_vida` (opcional hasta completar el asistente), `ubicacion` |
+| `adoptante` | `perfil_estilo_vida` (opcional hasta completar el asistente), `localidad` y `ubicacion` |
 | `fundacion` | `fundacion_id` (obligatorio), sin perfil |
 | `administrador` | ni perfil ni fundación |
 
 - **Contraseñas**: se guarda `contrasena_hash` (bcrypt), nunca la contraseña. La API no expone el hash.
 - **Desactivación**: `activo: false` es un borrado lógico; el documento y sus relaciones se conservan.
+- **Ubicación**: el registro no pide coordenadas. Si el adoptante indica su localidad de Bogotá, `ubicacion` toma el punto de referencia de esa localidad; desde «Mi cuenta» puede cambiarla por la posición exacta de su dispositivo. Sin ubicación, la cercanía recibe un puntaje neutro en las recomendaciones.
 
 ### `fundaciones`
 Datos verificables de cada fundación, enlazados 1:1 con su cuenta (`usuario_id` único).
@@ -131,6 +138,7 @@ Datos verificables de cada fundación, enlazados 1:1 con su cuenta (`usuario_id`
   - **aprobada**: con `fecha_validacion`.
   - **rechazada**: con `fecha_validacion` y `motivo_rechazo`.
 - El NIT se normaliza a `000.000.000-0` y el backend verifica el dígito de verificación (algoritmo de la DIAN).
+- `ubicacion` (la sede) se calcula al registrarse a partir de la localidad, y la fundación la ajusta en el mapa desde «Mi cuenta». La usa el atajo «Usar la sede» al publicar una mascota.
 
 ### `mascotas`
 Publicaciones de adopción.
@@ -157,7 +165,7 @@ Avisos por usuario (`tipo`, `titulo`, `mensaje`, `enlace`, `leida`). Cada inserc
 |---|---|---|
 | **Documento embebido** | `usuarios.perfil_estilo_vida`, `mascotas.historial_medico`, `solicitudes.historial_estados` | Se leen y escriben siempre con su padre; tienen pocos elementos. El historial médico crece con `$push` + `$sort` en una sola operación atómica. |
 | **Polimórfico** | `mascotas.atributos_especie` | Un perro tiene nivel de energía y necesidad de patio; un gato, arenero; un conejo, tipo de pelaje. Una sola colección permite un catálogo con filtros comunes, y el validador garantiza la forma correcta para cada especie. |
-| **Referencia extendida** | `mascotas.fundacion` (`_id`, nombre, localidad, contacto) | El catálogo y el detalle muestran la fundación sin `$lookup`. Son datos que casi no cambian. |
+| **Referencia extendida** | `mascotas.fundacion` (`_id`, nombre, localidad, contacto, `activa`) | El catálogo y el detalle muestran la fundación sin `$lookup`. Son datos que casi no cambian. `activa` copia el estado de la cuenta: el catálogo filtra por él sin consultar `usuarios`. |
 | **Subconjunto / copia** | `solicitudes.mascota`, `solicitudes.adoptante`, `solicitudes.fundacion` | La bandeja de la fundación muestra todo sin consultar tres colecciones. Si el adoptante cambia su nombre o teléfono, o la fundación edita la mascota, el backend actualiza las copias con `update_many`. |
 | **Referencia** | `*_id` entre colecciones | Para entidades con ciclo de vida propio y relaciones de uno a muchos sin límite. |
 | **Borrado lógico** | `usuarios.activo` | Desactivar una cuenta no rompe las solicitudes ni el historial. |
@@ -219,6 +227,7 @@ El replica set permite **transacciones multidocumento**. El backend las usa cuan
 | **Aprobación de una solicitud** | Solicitud aprobada + demás pendientes rechazadas + mascota `adoptada` + notificación a cada adoptante |
 | Rechazo de una solicitud | Solicitud + mascota de vuelta a `disponible` (si no quedan pendientes) + notificación |
 | Validación de una fundación | Fundación + notificación a su cuenta |
+| Desactivación de una fundación | Cuenta inactiva + mascotas ocultas (`fundacion.activa: false`) + solicitudes pendientes rechazadas + mascotas en proceso de vuelta a `disponible` + notificación a cada adoptante. Al reactivarla, las mascotas vuelven al catálogo |
 
 Si cualquier paso falla, no se guarda ninguno. Las condiciones de carrera se cubren con filtros condicionales (por ejemplo, `{ _id, estado: "pendiente" }` al resolver) y con el índice único parcial de solicitudes pendientes.
 
@@ -229,6 +238,11 @@ El backend abre un **change stream** sobre `notificaciones` (`operationType: ins
 ## Fotos con GridFS
 
 Las fotos que suben las fundaciones se guardan en el bucket **`fotos`** (colecciones `fotos.files` y `fotos.chunks`), con metadatos del tipo de imagen y de la fundación. `POST /api/mascotas/fotos` devuelve una URL `GET /api/fotos/{id}` que se guarda en `mascotas.fotos`. Así las imágenes quedan en la misma base, se replican en los tres nodos y entran en los respaldos de `mongodump`. Las fotos de los datos de prueba son URLs públicas.
+
+Las fotos no quedan huérfanas:
+
+- Cuando una fundación quita una foto de una mascota, el backend la borra del bucket (archivo y fragmentos) si ninguna otra mascota ni ninguna copia en `solicitudes` apunta a ella. Solo borra fotos subidas por la misma fundación.
+- Cada 6 horas, y al arrancar, una tarea borra las fotos subidas hace más de 24 horas que nada usa: por ejemplo, las de un formulario que se abandonó sin guardar.
 
 ## Datos de prueba
 

@@ -1,5 +1,6 @@
 import type { AuthService } from "@/features/auth/services/auth.service";
-import type { Usuario } from "@/types";
+import { buscarLocalidad } from "@/lib/bogota";
+import type { GeoPoint, Usuario } from "@/types";
 
 import { db, persist } from "../db";
 import { notify } from "../realtime";
@@ -23,6 +24,14 @@ export const authMock: AuthService = {
     }
     const now = new Date().toISOString();
     const usuarioId = objectId();
+    // Sin coordenadas en el registro, la cuenta se ubica en el centro de su localidad
+    const localidad = buscarLocalidad(payload.rol === "adoptante" ? payload.localidad : payload.fundacion.localidad);
+    if (payload.rol === "adoptante" && payload.localidad && !localidad) {
+      fail(422, "Seleccione una localidad de Bogotá de la lista.");
+    }
+    const punto: GeoPoint | undefined = localidad
+      ? { type: "Point", coordinates: [localidad.lng, localidad.lat] }
+      : undefined;
     const base: Usuario = {
       _id: usuarioId,
       nombre: payload.nombre.trim(),
@@ -33,6 +42,10 @@ export const authMock: AuthService = {
       ciudad: payload.rol === "adoptante" ? payload.ciudad : payload.fundacion.ciudad,
       fecha_registro: now,
     };
+    if (payload.rol === "adoptante" && localidad) {
+      base.localidad = localidad.nombre;
+      base.ubicacion = punto;
+    }
 
     if (payload.rol === "fundacion") {
       const fundacionId = objectId();
@@ -40,6 +53,8 @@ export const authMock: AuthService = {
         _id: fundacionId,
         usuario_id: usuarioId,
         ...payload.fundacion,
+        localidad: localidad?.nombre ?? payload.fundacion.localidad,
+        ubicacion: punto,
         telefono: payload.telefono,
         correo,
         estado_validacion: "pendiente",

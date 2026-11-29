@@ -44,6 +44,7 @@ export const registroAdoptanteSchema = z
     ...cuentaBase,
     telefono: telefonoSchema.or(z.literal("")).optional(),
     ciudad: z.string().trim().min(2, "Ingrese su ciudad de residencia."),
+    localidad: z.string().trim().optional(),
   })
   .refine(coincidenContrasenas, errorCoincidencia);
 export type RegistroAdoptanteValues = z.infer<typeof registroAdoptanteSchema>;

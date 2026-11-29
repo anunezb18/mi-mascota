@@ -48,6 +48,7 @@ export const seedUsuarios = (): UsuarioMock[] => [
     rol: "adoptante",
     activo: true,
     ciudad: "Bogotá",
+    localidad: "Chapinero",
     ubicacion: { type: "Point", coordinates: [-74.0636, 4.6534] },
     perfil_estilo_vida: {
       tipo_vivienda: "apartamento",

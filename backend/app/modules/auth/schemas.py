@@ -32,6 +32,8 @@ class RegistroAdoptanteIn(_CuentaBase):
     rol: Literal["adoptante"]
     telefono: Telefono | None = None
     ciudad: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)] | None = None
+    # Localidad de Bogotá: con ella se calcula una ubicación aproximada para las recomendaciones
+    localidad: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] | None = None
 
 
 class FundacionRegistroIn(Entrada):

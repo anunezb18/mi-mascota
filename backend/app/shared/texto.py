@@ -13,6 +13,10 @@ _VARIANTES = {
 _SIN_TILDE = str.maketrans("áàäéèëíìïóòöúùüñ", "aaaeeeiiiooouuun")
 
 
+def sin_tildes(texto: str) -> str:
+    return texto.lower().translate(_SIN_TILDE)
+
+
 def regex_flexible(texto: str) -> str:
     """Patrón $regex que encuentra el texto con o sin tildes: "pena" encuentra "Peña"."""
     patron = []

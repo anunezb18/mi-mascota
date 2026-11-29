@@ -18,6 +18,10 @@ interface LocationPickerProps {
   onChange: (punto: Punto) => void;
   /** Coordenadas de la sede [lng, lat] para el atajo «Usar la sede». */
   sede?: [number, number];
+  /** Qué se está ubicando, para el título del marcador y la instrucción inicial. */
+  objeto?: string;
+  /** Contenido extra junto a las coordenadas (por ejemplo, un aviso cuando no hay sede). */
+  extra?: React.ReactNode;
 }
 
 const pinIcon = L.divIcon({
@@ -45,7 +49,7 @@ function Recenter({ value }: { value: Punto | null }) {
 }
 
 /** Selección de la ubicación (sede u hogar de paso) haciendo clic o arrastrando el marcador. */
-export default function LocationPicker({ value, onChange, sede }: LocationPickerProps) {
+export default function LocationPicker({ value, onChange, sede, objeto = "la mascota", extra }: LocationPickerProps) {
   return (
     <div className="flex flex-col gap-3">
       <div className="relative isolate h-72 overflow-hidden rounded-xl border">
@@ -66,7 +70,7 @@ export default function LocationPicker({ value, onChange, sede }: LocationPicker
               position={[value.lat, value.lng]}
               icon={pinIcon}
               draggable
-              title="Ubicación de la mascota"
+              title={`Ubicación de ${objeto}`}
               eventHandlers={{
                 dragend: (e) => {
                   const p = (e.target as L.Marker).getLatLng();
@@ -80,8 +84,9 @@ export default function LocationPicker({ value, onChange, sede }: LocationPicker
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <p className="flex items-center gap-1.5 text-muted-foreground" aria-live="polite">
           <MapPin className="size-4" aria-hidden="true" />
-          {value ? `Lat. ${value.lat}, long. ${value.lng}` : "Haga clic en el mapa para ubicar a la mascota."}
+          {value ? `Lat. ${value.lat}, long. ${value.lng}` : `Haga clic en el mapa para ubicar ${objeto}.`}
         </p>
+        {extra}
         {sede && (
           <Button type="button" variant="outline" size="sm" onClick={() => onChange({ lng: sede[0], lat: sede[1] })}>
             <Building2 aria-hidden="true" />

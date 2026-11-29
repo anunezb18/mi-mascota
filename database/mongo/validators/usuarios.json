@@ -14,6 +14,7 @@
       "rol": { "enum": ["adoptante", "fundacion", "administrador"] },
       "activo": { "bsonType": "bool" },
       "ciudad": { "bsonType": "string", "minLength": 1, "maxLength": 80 },
+      "localidad": { "bsonType": "string", "minLength": 1, "maxLength": 80, "description": "Localidad de Bogotá; su punto de referencia se usa como ubicación aproximada." },
       "ubicacion": { "$incluir": "geoPunto" },
       "perfil_estilo_vida": { "$incluir": "perfilEstiloVida" },
       "fundacion_id": { "bsonType": "objectId", "description": "Referencia a fundaciones._id (solo rol fundacion)." },

@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>MiMascota · Modelo documental</title>
+<meta name="viewport" content="width=1920">
+<!--
+  Fuente editable del diagrama del modelo documental de MiMascota.
+  La imagen docs/diagramas/modelo-documental.png se genera desde este archivo:
+    chrome --headless=new --hide-scrollbars --force-device-scale-factor=2 \
+      --window-size=1920,<alto> --virtual-time-budget=8000 \
+      --screenshot=modelo-documental.png modelo-documental.html
+  El alto se lee del atributo data-alto del <body> (chrome --headless=new --dump-dom).
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=block" rel="stylesheet">
+<style>
+  :root {
+    --papel: #f6f2ea;
+    --tarjeta: #ffffff;
+    --borde: #e4dccf;
+    --linea: #efe9df;
+    --tinta: #26221d;
+    --suave: #786f64;
+    --tenue: #a39a8e;
+
+    --ref: #2f6b5a;        --ref-tinte: #e6f1ed;
+    --emb: #b9461d;        --emb-tinte: #fbede6;
+    --copia: #4f5bb5;      --copia-tinte: #eef0fb;
+    --poli: #a0650e;       --poli-tinte: #fbf2df;
+    --idx: #55606e;        --idx-tinte: #edf0f3;
+    --geo: #1f7a8c;        --geo-tinte: #e3f2f5;
+    --nuevo: #2f6b5a;
+
+    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    --sans: "Plus Jakarta Sans", system-ui, sans-serif;
+    --serif: "Fraunces", Georgia, serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--papel); }
+  body {
+    width: 1920px;
+    padding: 64px 72px 72px;
+    font-family: var(--sans);
+    color: var(--tinta);
+    -webkit-font-smoothing: antialiased;
+    position: relative;
+  }
+
+  /* ---------- Encabezado ---------- */
+  .cabecera { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; margin-bottom: 52px; }
+  .ceja { font-size: 14px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--emb); margin-bottom: 10px; }
+  h1 { font-family: var(--serif); font-weight: 600; font-size: 56px; line-height: 1; letter-spacing: -.01em; }
+  .bajada { margin-top: 14px; font-size: 18px; color: var(--suave); }
+  .bajada b { color: var(--tinta); font-weight: 600; }
+  .cifras { display: flex; gap: 12px; }
+  .cifra { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 14px 20px; min-width: 132px; }
+  .cifra strong { display: block; font-family: var(--serif); font-size: 30px; font-weight: 600; line-height: 1; }
+  .cifra span { display: block; margin-top: 6px; font-size: 13px; color: var(--suave); }
+
+  /* ---------- Rejilla de colecciones ---------- */
+  .rejilla {
+    display: grid;
+    grid-template-columns: 540px 540px 1fr;
+    column-gap: 96px;
+    row-gap: 104px;
+    align-items: start;
+    position: relative;
+    z-index: 1;
+  }
+
+  .col { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 18px; box-shadow: 0 1px 2px rgb(38 34 29 / .04), 0 8px 24px -12px rgb(38 34 29 / .12); overflow: hidden; }
+  .col > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 80px; padding: 16px 24px; border-bottom: 1px solid var(--linea); }
+  .col h2 { font-family: var(--serif); font-weight: 600; font-size: 28px; line-height: 1; display: flex; align-items: center; gap: 12px; }
+  .col h2 i { width: 12px; height: 12px; border-radius: 4px; background: var(--ref); display: inline-block; }
+  .col header p { font-size: 13.5px; color: var(--suave); text-align: right; line-height: 1.35; max-width: 250px; }
+  .col.gridfs { background: #fbfaf7; border-style: dashed; border-color: #cfc5b5; }
+  .col.gridfs h2 i { background: var(--idx); }
+
+  .campos { padding: 10px 12px 12px; }
+  .fila { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; padding: 7px 12px; border-radius: 8px; min-height: 34px; }
+  .fila:nth-child(even) { background: #faf8f4; }
+  .n { font-family: var(--mono); font-size: 14.5px; font-weight: 500; white-space: nowrap; }
+  .n .opc { color: var(--tenue); }
+  .n .sep { color: var(--tenue); padding: 0 2px; }
+  .t { justify-self: end; display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 13px; color: var(--suave); white-space: nowrap; }
+
+  .chip { font-family: var(--sans); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; line-height: 1.1; }
+  .chip.pk { background: #f3ece0; color: #8a6a37; }
+  .chip.ref { background: var(--ref-tinte); color: var(--ref); }
+  .chip.uni { background: #f1e9fb; color: #6b47a8; }
+  .chip.geo { background: var(--geo-tinte); color: var(--geo); }
+  .chip.idx { background: var(--idx-tinte); color: var(--idx); }
+  .chip.nuevo { background: var(--nuevo); color: #fff; }
+
+  /* Subdocumentos */
+  .sub { margin: 8px 0 4px; border-radius: 12px; padding: 12px 14px 12px; border: 1px solid transparent; }
+  .sub .cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .sub .cab .n { font-weight: 600; }
+  .sub .cuerpo { font-family: var(--mono); font-size: 13px; line-height: 1.7; color: #4d463e; }
+  .sub .cuerpo .nota { font-family: var(--sans); color: var(--suave); font-size: 12.5px; }
+  .sub.emb { background: var(--emb-tinte); border-color: #f3d3c4; }
+  .sub.emb .chip { background: var(--emb); color: #fff; }
+  .sub.copia { background: var(--copia-tinte); border: 1px dashed #b9bfe6; }
+  .sub.copia .chip { background: var(--copia); color: #fff; }
+  .sub.poli { background: var(--poli-tinte); border-color: #f0dcb3; }
+  .sub.poli .chip { background: var(--poli); color: #fff; }
+  .variantes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .variante { background: #fff; border: 1px solid #f0dcb3; border-radius: 9px; padding: 8px 10px; font-family: var(--mono); font-size: 12px; line-height: 1.65; color: #4d463e; }
+  .variante b { display: block; font-family: var(--sans); font-size: 12.5px; font-weight: 700; color: var(--poli); margin-bottom: 2px; }
+  .destacado { color: var(--nuevo); font-weight: 600; }
+
+  .regla { margin: 6px 12px 0; padding: 12px 2px 2px; border-top: 1px solid var(--linea); font-size: 13px; line-height: 1.5; color: var(--suave); }
+  .regla b { color: var(--tinta); font-weight: 600; }
+
+  /* ---------- Conectores ---------- */
+  svg.conectores { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: visible; }
+  .etiqueta {
+    position: absolute; z-index: 3; transform: translate(-50%, -50%);
+    background: var(--papel); border: 1.5px solid var(--ref); color: var(--ref);
+    border-radius: 999px; padding: 5px 12px; white-space: nowrap;
+    font-family: var(--mono); font-size: 13px; font-weight: 600;
+  }
+  .etiqueta small { font-family: var(--sans); font-weight: 700; font-size: 11px; letter-spacing: .04em; margin-left: 6px; opacity: .75; }
+  .etiqueta.gris { border-color: #8f8679; color: #6a6156; border-style: dashed; }
+
+  /* ---------- Pie: leyenda y transacciones ---------- */
+  .pie { display: grid; grid-template-columns: 1.25fr 1fr; gap: 28px; margin-top: 64px; position: relative; z-index: 1; }
+  .bloque { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 18px; padding: 24px 28px; }
+  .bloque h3 { font-family: var(--serif); font-weight: 600; font-size: 22px; margin-bottom: 18px; }
+  .leyenda { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 28px; }
+  .ley { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
+  .ley .m { height: 22px; border-radius: 6px; margin-top: 2px; }
+  .ley strong { display: block; font-size: 15px; font-weight: 700; }
+  .ley span { display: block; font-size: 13.5px; color: var(--suave); line-height: 1.45; margin-top: 2px; }
+  .m.ref { background: none; position: relative; }
+  .m.ref::before { content: ""; position: absolute; left: 0; right: 6px; top: 10px; height: 2px; background: var(--ref); }
+  .m.ref::after { content: ""; position: absolute; right: 0; top: 5px; border-left: 9px solid var(--ref); border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
+  .m.emb { background: var(--emb-tinte); border: 1px solid #f3d3c4; box-shadow: inset 4px 0 0 var(--emb); }
+  .m.copia { background: var(--copia-tinte); border: 1.5px dashed #9aa2dc; }
+  .m.poli { background: var(--poli-tinte); border: 1px solid #f0dcb3; box-shadow: inset 4px 0 0 var(--poli); }
+
+  .tx { list-style: none; display: grid; gap: 10px; }
+  .tx li { display: grid; grid-template-columns: 210px 1fr; gap: 16px; font-size: 13.5px; line-height: 1.45; padding-bottom: 10px; border-bottom: 1px solid var(--linea); }
+  .tx li:last-child { border-bottom: 0; padding-bottom: 0; }
+  .tx b { font-weight: 700; }
+  .tx span { color: var(--suave); }
+  .tx em { font-style: normal; font-family: var(--mono); font-size: 12.5px; color: var(--tinta); }
+  .tx .nuevo-tx b::after { content: "nuevo"; margin-left: 8px; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; background: var(--nuevo); color: #fff; padding: 2px 6px; border-radius: 5px; vertical-align: 1px; }
+</style>
+</head>
+<body>
+
+<header class="cabecera">
+  <div>
+    <p class="ceja">MiMascota · MongoDB 7</p>
+    <h1>Modelo documental</h1>
+    <p class="bajada">Base <b>mimascota</b> en un replica set de tres nodos · validación <b>$jsonSchema</b> estricta en cada colección · fotos en <b>GridFS</b></p>
+  </div>
+  <div class="cifras">
+    <div class="cifra"><strong>5</strong><span>colecciones</span></div>
+    <div class="cifra"><strong>17</strong><span>índices</span></div>
+    <div class="cifra"><strong>3</strong><span>nodos (rs0)</span></div>
+  </div>
+</header>
+
+<main class="rejilla" id="rejilla">
+
+  <!-- ================= usuarios ================= -->
+  <section class="col" id="usuarios">
+    <header><h2><i></i>usuarios</h2><p>Adoptantes, fundaciones y administradores</p></header>
+    <div class="campos">
+      <div class="fila"><span class="n">_id</span><span class="t">ObjectId <span class="chip pk">PK</span></span></div>
+      <div class="fila"><span class="n">nombre</span><span class="t">string</span></div>
+      <div class="fila"><span class="n">correo</span><span class="t">string <span class="chip uni">Único</span></span></div>
+      <div class="fila"><span class="n">contrasena_hash</span><span class="t">string · bcrypt</span></div>
+      <div class="fila"><span class="n">telefono<span class="opc">?</span></span><span class="t">string</span></div>
+      <div class="fila"><span class="n">rol</span><span class="t">adoptante | fundacion | administrador</span></div>
+      <div class="fila"><span class="n">activo</span><span class="t">bool · borrado lógico</span></div>
+      <div class="fila"><span class="n">ciudad<span class="opc">?</span><span class="sep">·</span><span class="destacado">localidad<span class="opc">?</span></span></span><span class="t">string <span class="chip nuevo">Nuevo</span></span></div>
+      <div class="fila"><span class="n">ubicacion<span class="opc">?</span></span><span class="t">GeoJSON Point</span></div>
+      <div class="fila"><span class="n">fundacion_id<span class="opc">?</span></span><span class="t">ObjectId <span class="chip ref">Ref</span></span></div>
+      <div class="fila"><span class="n">fecha_registro</span><span class="t">date</span></div>
+
+      <div class="sub emb">
+        <div class="cab"><span class="n">perfil_estilo_vida<span class="opc">?</span></span><span class="chip">Embebido</span></div>
+        <div class="cuerpo">
+          tipo_vivienda · tiene_patio · horas_disponibles<br>
+          tiene_ninos · tiene_otras_mascotas · otras_mascotas[]<br>
+          experiencia_previa · especies_preferidas[]<br>
+          tamanos_preferidos[] · actualizado_en
+        </div>
+      </div>
+    </div>
+    <p class="regla"><b>oneOf por rol:</b> la fundación exige <code>fundacion_id</code>; solo el adoptante tiene perfil. La <b>localidad</b> da una ubicación aproximada para la cercanía.</p>
+    <div style="height:18px"></div>
+  </section>
+
+  <!-- ================= fundaciones ================= -->
+  <section class="col" id="fundaciones">
+    <header><h2><i></i>fundaciones</h2><p>Validadas por el administrador</p></header>
+    <div class="campos">
+      <div class="fila"><span class="n">_id</span><span class="t">ObjectId <span class="chip pk">PK</span></span></div>
+      <div class="fila"><span class="n">usuario_id</span><span class="t">ObjectId <span class="chip uni">Único</span><span class="chip ref">Ref</span></span></div>
+      <div class="fila"><span class="n">nombre<span class="sep">·</span>descripcion</span><span class="t">string</span></div>
+      <div class="fila"><span class="n">nit</span><span class="t">000.000.000-0 <span class="chip uni">Único</span></span></div>
+      <div class="fila"><span class="n">direccion<span class="sep">·</span>ciudad<span class="sep">·</span>localidad<span class="opc">?</span></span><span class="t">string</span></div>
+      <div class="fila"><span class="n">telefono<span class="sep">·</span>correo<span class="sep">·</span>sitio_web<span class="opc">?</span></span><span class="t">string</span></div>
+      <div class="fila"><span class="n">ubicacion<span class="opc">?</span></span><span class="t">Point <span class="chip geo">2dsphere</span></span></div>
+      <div class="fila"><span class="n">estado_validacion</span><span class="t">pendiente | aprobada | rechazada</span></div>
+      <div class="fila"><span class="n">motivo_rechazo<span class="opc">?</span></span><span class="t">string</span></div>
+      <div class="fila"><span class="n">fecha_registro<span class="sep">·</span>fecha_validacion<span class="opc">?</span></span><span class="t">date</span></div>
+    </div>
+    <p class="regla"><b>oneOf por estado:</b> rechazada exige motivo y fecha; pendiente no admite ninguno. La sede se ubica en su localidad al registrarse y se ajusta en el mapa.</p>
+    <div style="height:18px"></div>
+  </section>
+
+  <!-- ================= mascotas ================= -->
+  <section class="col" id="mascotas">
+    <header><h2><i></i>mascotas</h2><p>Catálogo público y gestión de la fundación</p></header>
+    <div class="campos">
+      <div class="fila"><span class="n">_id</span><span class="t">ObjectId <span class="chip pk">PK</span></span></div>
+      <div class="fila"><span class="n">nombre<span class="sep">·</span>raza<span class="sep">·</span>descripcion</span><span class="t">string</span></div>
+      <div class="fila"><span class="n">especie</span><span class="t">perro | gato | conejo</span></div>
+      <div class="fila"><span class="n">sexo<span class="sep">·</span>tamano<span class="sep">·</span>edad_meses</span><span class="t">enum · enum · int</span></div>
+      <div class="fila"><span class="n">temperamento[]</span><span class="t">1 a 4 rasgos <span class="chip idx">Multikey</span></span></div>
+      <div class="fila"><span class="n">fotos[]</span><span class="t">1 a 6 URLs</span></div>
+      <div class="fila"><span class="n">estado</span><span class="t">disponible | en_proceso | adoptada</span></div>
+      <div class="fila"><span class="n">esterilizado</span><span class="t">bool</span></div>
+      <div class="fila"><span class="n">fundacion_id</span><span class="t">ObjectId <span class="chip ref">Ref</span></span></div>
+      <div class="fila"><span class="n">ubicacion</span><span class="t">Point <span class="chip geo">2dsphere</span></span></div>
+      <div class="fila"><span class="n">fecha_publicacion<span class="sep">·</span>actualizado_en</span><span class="t">date</span></div>
+
+      <div class="sub copia">
+        <div class="cab"><span class="n">fundacion</span><span class="chip">Referencia extendida</span></div>
+        <div class="cuerpo">_id · nombre · ciudad · localidad · telefono · correo · <span class="destacado">activa</span><br>
+          <span class="nota"><span class="destacado">activa: false</span> oculta la mascota del catálogo cuando el administrador desactiva la cuenta.</span></div>
+      </div>
+
+      <div class="sub poli">
+        <div class="cab"><span class="n">atributos_especie</span><span class="chip">Polimórfico</span></div>
+        <div class="variantes">
+          <div class="variante"><b>perro</b>nivel_energia<br>necesita_patio<br>apto_con_ninos<br>apto_con_gatos<br>entrenado</div>
+          <div class="variante"><b>gato</b>usa_arenero<br>apto_con_perros<br>apto_con_ninos<br>solo_interior</div>
+          <div class="variante"><b>conejo</b>usa_arenero<br>tipo_pelaje<br>apto_con_ninos<br>requiere_jaula_amplia</div>
+        </div>
+      </div>
+
+      <div class="sub emb">
+        <div class="cab"><span class="n">historial_medico[]</span><span class="chip">Embebido</span></div>
+        <div class="cuerpo">{ _id, fecha, tipo, descripcion, veterinario? }<br><span class="nota">Se agrega con $push + $sort: queda del más reciente al más antiguo.</span></div>
+      </div>
+    </div>
+    <div style="height:8px"></div>
+  </section>
+
+  <!-- ================= notificaciones ================= -->
+  <section class="col" id="notificaciones">
+    <header><h2><i></i>notificaciones</h2><p>Change stream → WebSocket</p></header>
+    <div class="campos">
+      <div class="fila"><span class="n">_id</span><span class="t">ObjectId <span class="chip pk">PK</span></span></div>
+      <div class="fila"><span class="n">usuario_id</span><span class="t">ObjectId <span class="chip ref">Ref</span></span></div>
+      <div class="fila"><span class="n">tipo</span><span class="t">solicitud_* | fundacion_*</span></div>
+      <div class="fila"><span class="n">titulo<span class="sep">·</span>mensaje</span><span class="t">string</span></div>
+      <div class="fila"><span class="n">enlace<span class="opc">?</span></span><span class="t">ruta del frontend</span></div>
+      <div class="fila"><span class="n">leida</span><span class="t">bool <span class="chip idx">Índice</span></span></div>
+      <div class="fila"><span class="n">fecha</span><span class="t">date</span></div>
+    </div>
+    <p class="regla">Cada inserción llega en vivo a las pestañas abiertas del destinatario; las creadas en una transacción, solo al confirmarse.</p>
+    <div style="height:18px"></div>
+  </section>
+
+  <!-- ================= solicitudes ================= -->
+  <section class="col" id="solicitudes">
+    <header><h2><i></i>solicitudes</h2><p>Copia del momento del envío e historial de estados</p></header>
+    <div class="campos">
+      <div class="fila"><span class="n">_id</span><span class="t">ObjectId <span class="chip pk">PK</span></span></div>
+      <div class="fila"><span class="n">mascota_id<span class="sep">·</span>adoptante_id<span class="sep">·</span>fundacion_id</span><span class="t"><span class="chip ref">Ref</span></span></div>
+      <div class="fila"><span class="n">estado</span><span class="t">pendiente | aprobada | rechazada</span></div>
+      <div class="fila"><span class="n">mensaje</span><span class="t">string</span></div>
+      <div class="sub copia">
+        <div class="cab"><span class="n">mascota<span class="sep">·</span>fundacion<span class="sep">·</span>adoptante</span><span class="chip">Copia</span></div>
+        <div class="cuerpo">mascota { nombre, especie, foto }<br>fundacion { nombre }<br>adoptante { nombre, correo, telefono, ciudad,<br>&nbsp;&nbsp;perfil_estilo_vida }</div>
+      </div>
+      <div class="sub emb">
+        <div class="cab"><span class="n">historial_estados[]</span><span class="chip">Embebido</span></div>
+        <div class="cuerpo">{ estado, fecha, nota? }<br><span class="nota">Es la línea de tiempo que ve el adoptante.</span></div>
+      </div>
+      <div class="fila"><span class="n">fecha_creacion<span class="sep">·</span>fecha_actualizacion</span><span class="t">date</span></div>
+    </div>
+    <p class="regla"><b>Índice único parcial</b> (mascota_id, adoptante_id) con estado = pendiente: una sola solicitud pendiente por adoptante y mascota.</p>
+    <div style="height:18px"></div>
+  </section>
+
+  <!-- ================= GridFS ================= -->
+  <section class="col gridfs" id="gridfs">
+    <header><h2><i></i>GridFS · fotos</h2><p>GET /api/fotos/{id}</p></header>
+    <div class="campos">
+      <div class="fila"><span class="n">fotos.files</span><span class="t">_id · filename · length · uploadDate</span></div>
+      <div class="fila"><span class="n"></span><span class="t">metadata { content_type, fundacion_id }</span></div>
+      <div class="fila"><span class="n">fotos.chunks</span><span class="t">files_id · n · data (fragmentos de 255 KB)</span></div>
+    </div>
+    <p class="regla"><b>Sin fotos huérfanas:</b> al quitar una foto de una mascota se borra si nadie más la usa. Cada 6 horas se borran las subidas de más de 24 horas que nunca se guardaron.</p>
+    <div style="height:18px"></div>
+  </section>
+</main>
+
+<footer class="pie">
+  <section class="bloque">
+    <h3>Cómo leer el diagrama</h3>
+    <div class="leyenda">
+      <div class="ley"><div class="m ref"></div><div><strong>Referencia</strong><span>ObjectId hacia otra colección. Entidades con vida propia y relaciones de uno a muchos.</span></div></div>
+      <div class="ley"><div class="m emb"></div><div><strong>Embebido</strong><span>Pertenece a un solo documento y se lee siempre con él.</span></div></div>
+      <div class="ley"><div class="m copia"></div><div><strong>Copia o referencia extendida</strong><span>Subconjunto de otra colección que evita $lookup en las pantallas más usadas.</span></div></div>
+      <div class="ley"><div class="m poli"></div><div><strong>Polimórfico</strong><span>La forma cambia según la especie; el validador exige la correcta con oneOf.</span></div></div>
+    </div>
+  </section>
+  <section class="bloque">
+    <h3>Transacciones multidocumento</h3>
+    <ul class="tx">
+      <li><b>Registrar fundación</b><span>usuario + fundación + aviso a cada administrador</span></li>
+      <li><b>Enviar solicitud</b><span>solicitud + mascota <em>en_proceso</em> + aviso a la fundación</span></li>
+      <li><b>Aprobar solicitud</b><span>aprobada + demás pendientes rechazadas + mascota <em>adoptada</em> + avisos</span></li>
+      <li class="nuevo-tx"><b>Desactivar fundación</b><span>cuenta + <em>fundacion.activa</em> en sus mascotas + pendientes cerradas + avisos</span></li>
+    </ul>
+  </section>
+</footer>
+
+<svg class="conectores" id="conectores" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#2f6b5a"/>
+    </marker>
+    <marker id="flecha-gris" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#8f8679"/>
+    </marker>
+    <marker id="origen" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8">
+      <circle cx="5" cy="5" r="4" fill="#f6f2ea" stroke="#2f6b5a" stroke-width="2"/>
+    </marker>
+  </defs>
+</svg>
+
+<script>
+  // Dibuja las relaciones entre tarjetas con trazos ortogonales calculados sobre la maquetación real.
+  function dibujar() {
+    const cuerpo = document.body.getBoundingClientRect();
+    const svg = document.getElementById("conectores");
+    const caja = (id) => {
+      const r = document.getElementById(id).getBoundingClientRect();
+      return { x: r.left - cuerpo.left, y: r.top - cuerpo.top, w: r.width, h: r.height,
+               get r() { return this.x + this.w; }, get b() { return this.y + this.h; }, get cx() { return this.x + this.w / 2; } };
+    };
+    const u = caja("usuarios"), f = caja("fundaciones"), m = caja("mascotas");
+    const n = caja("notificaciones"), s = caja("solicitudes"), g = caja("gridfs");
+    const cabecera = u.y + 40;                      // altura de los títulos de la fila superior
+    const hueco1 = (u.r + f.x) / 2, hueco2 = (f.r + m.x) / 2;
+    const filaInf = s.y + 40;
+
+    const NS = "http://www.w3.org/2000/svg";
+    const trazo = (puntos, { gris = false, doble = false } = {}) => {
+      const radio = 14;
+      let d = `M ${puntos[0][0]} ${puntos[0][1]}`;
+      for (let i = 1; i < puntos.length; i++) {
+        const [x, y] = puntos[i];
+        if (i < puntos.length - 1) {
+          const [px, py] = puntos[i - 1], [nx, ny] = puntos[i + 1];
+          const a = [x - Math.sign(x - px) * radio, y - Math.sign(y - py) * radio];
+          const b = [x + Math.sign(nx - x) * radio, y + Math.sign(ny - y) * radio];
+          d += ` L ${a[0]} ${a[1]} Q ${x} ${y} ${b[0]} ${b[1]}`;
+        } else d += ` L ${x} ${y}`;
+      }
+      const p = document.createElementNS(NS, "path");
+      p.setAttribute("d", d);
+      p.setAttribute("fill", "none");
+      p.setAttribute("stroke", gris ? "#8f8679" : "#2f6b5a");
+      p.setAttribute("stroke-width", "2");
+      if (gris) p.setAttribute("stroke-dasharray", "6 6");
+      p.setAttribute("marker-end", `url(#${gris ? "flecha-gris" : "flecha"})`);
+      p.setAttribute("marker-start", doble ? "url(#flecha)" : gris ? "" : "url(#origen)");
+      svg.appendChild(p);
+    };
+    const etiqueta = (x, y, texto, card, gris = false) => {
+      const e = document.createElement("div");
+      e.className = "etiqueta" + (gris ? " gris" : "");
+      e.innerHTML = `${texto}<small>${card}</small>`;
+      e.style.left = `${x}px`;
+      e.style.top = `${y}px`;
+      document.body.appendChild(e);
+    };
+
+    // Fila superior: usuarios <-> fundaciones (1:1) y mascotas -> fundaciones (N:1)
+    trazo([[u.r + 2, cabecera], [f.x - 2, cabecera]], { doble: true });
+    etiqueta(hueco1, u.y - 26, "usuario_id ⇄ fundacion_id", "1 : 1");
+    trazo([[m.x - 2, cabecera], [f.r + 2, cabecera]]);
+    etiqueta(hueco2, u.y - 26, "fundacion_id", "N : 1");
+
+    // Verticales: notificaciones -> usuarios, solicitudes -> fundaciones, mascotas -> GridFS
+    trazo([[n.cx, n.y - 2], [n.cx, u.b + 2]]);
+    etiqueta(n.cx, (u.b + n.y) / 2, "usuario_id", "N : 1");
+    trazo([[s.cx, s.y - 2], [s.cx, f.b + 2]]);
+    etiqueta(s.cx, (f.b + s.y) / 2, "fundacion_id", "N : 1");
+    trazo([[m.cx, m.b + 2], [g.cx, g.y - 2]], { gris: true });
+    etiqueta(m.cx, (m.b + g.y) / 2, "fotos[] → URL", "GridFS", true);
+
+    // Diagonales ortogonales por los huecos: solicitudes -> usuarios (adoptante) y solicitudes -> mascotas
+    const yU = u.b - 56, yM = m.b - 56;
+    trazo([[s.x - 2, filaInf], [hueco1, filaInf], [hueco1, yU], [u.r + 2, yU]]);
+    etiqueta(hueco1, (filaInf + Math.max(yU, f.b)) / 2 + 20, "adoptante_id", "N : 1");
+    trazo([[s.r + 2, filaInf], [hueco2, filaInf], [hueco2, yM], [m.x - 2, yM]]);
+    etiqueta(hueco2, (filaInf + yM) / 2, "mascota_id", "N : 1");
+
+    svg.setAttribute("width", cuerpo.width);
+    svg.setAttribute("height", document.body.scrollHeight);
+    document.body.dataset.alto = Math.ceil(document.body.scrollHeight);
+  }
+  document.fonts.ready.then(() => requestAnimationFrame(dibujar));
+</script>
+</body>
+</html>

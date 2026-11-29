@@ -30,6 +30,9 @@ export interface Usuario {
   /** Borrado lógico: false = cuenta desactivada. */
   activo: boolean;
   ciudad?: string;
+  /** Localidad de Bogotá. Sin punto exacto, su punto de referencia hace de ubicación aproximada. */
+  localidad?: string;
+  /** Ubicación del adoptante para el criterio de cercanía de las recomendaciones. */
   ubicacion?: GeoPoint;
   perfil_estilo_vida?: PerfilEstiloVida;
   /** Solo para rol fundacion: referencia al documento de la fundación. */
@@ -49,6 +52,7 @@ export interface RegistroAdoptantePayload {
   contrasena: string;
   telefono?: string;
   ciudad?: string;
+  localidad?: string;
 }
 
 export interface RegistroFundacionPayload {
@@ -80,6 +84,12 @@ export interface ActualizarCuentaPayload {
   nombre?: string;
   telefono?: string;
   ciudad?: string;
+}
+
+/** Ubicación del adoptante: una localidad de Bogotá, un punto exacto o ambos. */
+export interface UbicacionPayload {
+  localidad?: string;
+  ubicacion?: GeoPoint;
 }
 
 export interface CambiarContrasenaPayload {

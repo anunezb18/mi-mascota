@@ -5,6 +5,9 @@ import type { FiltrosMascotas, Mascota } from "@/types";
 import { db } from "../db";
 import { clone, delay, fail, haversineKm } from "../utils";
 
+/** Las mascotas de una fundación cuya cuenta desactivó el administrador no se muestran. */
+export const deFundacionActiva = (m: Mascota) => m.fundacion.activa !== false;
+
 /** Replica la consulta del backend: filtros + $geoNear cuando hay coordenadas. */
 export function filtrarMascotas(
   mascotas: Mascota[],
@@ -44,12 +47,12 @@ export function filtrarMascotas(
 export const mascotasMock: MascotasService = {
   async list(filtros) {
     await delay();
-    return clone(filtrarMascotas(db.mascotas, filtros));
+    return clone(filtrarMascotas(db.mascotas.filter(deFundacionActiva), filtros));
   },
 
   async getById(id) {
     await delay();
-    const mascota = db.mascotas.find((m) => m._id === id);
+    const mascota = db.mascotas.find((m) => m._id === id && deFundacionActiva(m));
     if (!mascota) fail(404, "La mascota no existe o fue retirada de la plataforma.");
     return clone(mascota);
   },
